@@ -1,0 +1,1666 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سوق المستعمل | منصة البيع والشراء ومحلات المستعمل</title>
+    
+    <!-- خط Cairo من Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- مكتبة Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- مكتبة أيقونات FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- مكتبة الخرائط التفاعلية Leaflet.js -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        cairo: ['Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: '#0f4c5c',     // أزرق بترولي داكن
+                        secondary: '#008080',   // تركوازي
+                        gold: '#f59e0b',        // ذهبي للإعلانات الممولة
+                        verified: '#10b981',    // أخضر للمتاجر الموثقة
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f4f7f8;
+            color: #1e293b;
+            padding-bottom: 80px; /* مساحة لشريط التنقل السفلي في الموبايل */
+        }
+
+        /* إخفاء شريط التمرير الأفقي مع الحفاظ على التمرير */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* تأثير بطاقة الإعلان الممول */
+        .promoted-card {
+            background: linear-gradient(145deg, #fffbeb 0%, #ffffff 100%);
+            border: 1.5px solid #fbbf24;
+            box-shadow: 0 4px 15px -3px rgba(245, 158, 11, 0.15);
+        }
+
+        /* تخصيص الخريطة */
+        #interactive-map {
+            height: calc(100vh - 210px);
+            min-height: 450px;
+            width: 100%;
+            z-index: 10;
+            border-radius: 1rem;
+        }
+
+        .leaflet-popup-content-wrapper {
+            font-family: 'Cairo', sans-serif;
+            text-align: right;
+            border-radius: 12px;
+        }
+
+        /* تأثيرات انتقال ناعمة */
+        .fade-in {
+            animation: fadeIn 0.25s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-teal-600 selection:text-white">
+
+    <!-- ==================== الشريط العلوي (Header) ==================== -->
+    <header class="bg-gradient-to-l from-[#0f4c5c] to-[#006d77] text-white sticky top-0 z-40 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 py-3">
+            <div class="flex items-center justify-between gap-3">
+                <!-- الشعار -->
+                <div onclick="switchView('home')" class="flex items-center gap-2.5 cursor-pointer shrink-0">
+                    <div class="w-10 h-10 bg-white/15 backdrop-blur-sm rounded-xl flex items-center justify-center border border-white/25 shadow-inner">
+                        <i class="fa-solid fa-recycle text-amber-400 text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-none">سوق المستعمل</h1>
+                        <span class="text-[11px] text-teal-100 font-medium">بيع • شراء • محلات موثقة</span>
+                    </div>
+                </div>
+
+                <!-- قائمة التنقل للشاشات الكبيرة (Desktop Nav) -->
+                <nav class="hidden md:flex items-center gap-1 bg-black/15 p-1 rounded-xl">
+                    <button onclick="switchView('home')" id="nav-desk-home" class="nav-desk-btn px-4 py-2 rounded-lg text-sm font-bold bg-white text-[#0f4c5c] transition">
+                        <i class="fa-solid fa-house ml-1.5"></i>الرئيسية
+                    </button>
+                    <button onclick="switchView('stores')" id="nav-desk-stores" class="nav-desk-btn px-4 py-2 rounded-lg text-sm font-bold text-white/90 hover:bg-white/10 transition">
+                        <i class="fa-solid fa-store ml-1.5 text-emerald-300"></i>محلات المستعمل
+                    </button>
+                    <button onclick="switchView('map')" id="nav-desk-map" class="nav-desk-btn px-4 py-2 rounded-lg text-sm font-bold text-white/90 hover:bg-white/10 transition">
+                        <i class="fa-solid fa-map-location-dot ml-1.5 text-amber-300"></i>الخريطة التفاعلية
+                    </button>
+                    <button onclick="switchView('profile')" id="nav-desk-profile" class="nav-desk-btn px-4 py-2 rounded-lg text-sm font-bold text-white/90 hover:bg-white/10 transition">
+                        <i class="fa-solid fa-user-check ml-1.5"></i>حسابي وتقييماتي
+                    </button>
+                </nav>
+
+                <!-- أزرار الإجراءات السريعة -->
+                <div class="flex items-center gap-2">
+                    <button onclick="openAddStoreModal()" class="hidden sm:flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold px-3.5 py-2.5 rounded-xl shadow transition">
+                        <i class="fa-solid fa-shop"></i>
+                        <span>سجّل محلك</span>
+                    </button>
+                    <button onclick="openAddAdModal()" class="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-extrabold px-3.5 py-2.5 rounded-xl shadow-md transition transform active:scale-95">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>أضف إعلان</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- شريط البحث والمدينة المدمج -->
+            <div class="mt-3 flex flex-col sm:flex-row gap-2">
+                <div class="relative flex-1">
+                    <input type="text" id="searchInput" oninput="applyFilters()" placeholder="ابحث عن هاتف، سيارة، أثاث، أو اسم محل مستعمل..." 
+                           class="w-full bg-white text-slate-800 placeholder-slate-400 rounded-xl py-2.5 pr-10 pl-4 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-400 shadow-sm">
+                    <i class="fa-solid fa-magnifying-glass absolute right-3.5 top-3 text-slate-400"></i>
+                </div>
+                <div class="flex gap-2">
+                    <div class="relative flex-1 sm:w-44">
+                        <select id="cityFilter" onchange="applyFilters()" class="w-full bg-white/95 text-slate-800 rounded-xl py-2.5 pr-9 pl-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-400 appearance-none cursor-pointer">
+                            <option value="all">كل المدن (ليبيا)</option>
+                            <option value="مصراتة">مصراتة</option>
+                            <option value="طرابلس">طرابلس</option>
+                            <option value="بنغازي">بنغازي</option>
+                            <option value="الزاوية">الزاوية</option>
+                            <option value="زليتن">زليتن</option>
+                            <option value="سبها">سبها</option>
+                        </select>
+                        <i class="fa-solid fa-location-dot absolute right-3 top-3 text-[#0f4c5c]"></i>
+                    </div>
+                    <div class="relative flex-1 sm:w-40">
+                        <select id="sellerTypeFilter" onchange="applyFilters()" class="w-full bg-white/95 text-slate-800 rounded-xl py-2.5 pr-9 pl-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-400 appearance-none cursor-pointer">
+                            <option value="all">الكل (أفراد ومحلات)</option>
+                            <option value="store">محلات المستعمل فقط</option>
+                            <option value="individual">أفراد فقط</option>
+                        </select>
+                        <i class="fa-solid fa-filter absolute right-3 top-3 text-teal-600"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== المحتوى الرئيسي للتطبيق ==================== -->
+    <main class="max-w-7xl mx-auto px-4 pt-4">
+
+        <!-- 1. عرض الصفحة الرئيسية (HOME VIEW) -->
+        <section id="view-home" class="fade-in space-y-6">
+            
+            <!-- شريط التصنيفات الرئيسية -->
+            <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-100">
+                <div class="flex items-center justify-between mb-2.5 px-1">
+                    <h2 class="text-sm font-extrabold text-slate-700 flex items-center gap-1.5">
+                        <i class="fa-solid fa-layer-group text-teal-600"></i>
+                        التصنيفات الرئيسية
+                    </h2>
+                    <button onclick="resetFilters()" class="text-xs text-teal-700 hover:underline font-bold">عرض الكل</button>
+                </div>
+                <div id="categoriesContainer" class="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                    <!-- يتم توليد التصنيفات ديناميكياً عبر JS -->
+                </div>
+            </div>
+
+            <!-- شريط سريع لمحلات بيع المستعمل المميزة -->
+            <div class="bg-gradient-to-l from-emerald-900 to-teal-800 rounded-2xl p-4 text-white shadow-md">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-8 h-8 rounded-lg bg-emerald-500/30 flex items-center justify-center border border-emerald-400/40">
+                            <i class="fa-solid fa-store text-emerald-300"></i>
+                        </span>
+                        <div>
+                            <h2 class="text-base font-extrabold leading-tight">محلات ومعارض المستعمل الموثقة</h2>
+                            <p class="text-xs text-emerald-100">تسوّق من محلات معتمدة بضمان الفحص والمصداقية</p>
+                        </div>
+                    </div>
+                    <button onclick="switchView('stores')" class="bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-extrabold px-3 py-2 rounded-xl transition shrink-0">
+                        كل المحلات <i class="fa-solid fa-arrow-left mr-1"></i>
+                    </button>
+                </div>
+                <div id="featuredStoresRow" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <!-- بطاقات المحلات المختصرة -->
+                </div>
+            </div>
+
+            <!-- قسم الإعلانات الممولة (Promoted Ads) -->
+            <div id="promotedSection">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center">
+                            <i class="fa-solid fa-crown"></i>
+                        </span>
+                        <h2 class="text-lg font-extrabold text-slate-800">إعلانات ممولة ومثبتة</h2>
+                    </div>
+                    <button onclick="openAddAdModal(true)" class="text-xs font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-3 py-1.5 rounded-lg transition">
+                        <i class="fa-solid fa-bolt ml-1"></i>ميّز إعلانك هنا
+                    </button>
+                </div>
+                <div id="promotedAdsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- بطاقات الإعلانات الممولة -->
+                </div>
+            </div>
+
+            <!-- قسم أحدث الإعلانات (أفراد + محلات) -->
+            <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                        </span>
+                        <h2 class="text-lg font-extrabold text-slate-800">أحدث المعروضات المستعملة</h2>
+                        <span id="adsCountBadge" class="bg-slate-200 text-slate-700 text-xs font-bold px-2.5 py-0.5 rounded-full">0</span>
+                    </div>
+                    
+                    <!-- ترتيب حسب -->
+                    <div class="flex items-center gap-2">
+                        <select id="sortOrder" onchange="applyFilters()" class="bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-xl px-3 py-2 focus:outline-none">
+                            <option value="newest">الأحدث أولاً</option>
+                            <option value="price-asc">السعر: من الأقل للأعلى</option>
+                            <option value="price-desc">السعر: من الأعلى للأقل</option>
+                            <option value="rating">الأعلى تقييماً ومصداقية</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- شبكة الإعلانات -->
+                <div id="regularAdsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    <!-- بطاقات الإعلانات العادية -->
+                </div>
+
+                <!-- حالة عدم وجود نتائج -->
+                <div id="emptyState" class="hidden bg-white rounded-2xl p-10 text-center border border-slate-100 my-4">
+                    <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">
+                        <i class="fa-solid fa-box-open"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-700">لا توجد إعلانات مطابقة لبحثك</h3>
+                    <p class="text-xs text-slate-500 mt-1">جرب تغيير المدينة أو التصنيف أو مسح كلمات البحث</p>
+                    <button onclick="resetFilters()" class="mt-4 bg-[#0f4c5c] text-white text-xs font-bold px-4 py-2 rounded-xl">إعادة ضبط الفلاتر</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. عرض قسم محلات بيع المستعمل (USED STORES VIEW) -->
+        <section id="view-stores" class="hidden fade-in space-y-5">
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div>
+                    <div class="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 text-xs font-extrabold px-3 py-1 rounded-full mb-2">
+                        <i class="fa-solid fa-circle-check"></i> دليل المحلات والمعارض المعتمدة
+                    </div>
+                    <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800">محلات بيع المستعمل في ليبيا</h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1">تصفح المحلات المتخصصة في الأثاث، الهواتف، السيارات، والمعدات المستعملة المضمونة مع تقييمات الزبائن.</p>
+                </div>
+                <button onclick="openAddStoreModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm px-5 py-3 rounded-xl shadow flex items-center gap-2 shrink-0 transition">
+                    <i class="fa-solid fa-store"></i>
+                    <span>أضف محلك التجاري مجاناً</span>
+                </button>
+            </div>
+
+            <!-- تصفية المحلات حسب التخصص -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="storeCategoryFilters">
+                <button onclick="filterStoresByCat('all')" class="store-cat-btn active bg-[#0f4c5c] text-white text-xs font-bold px-4 py-2 rounded-xl shrink-0">جميع التخصصات</button>
+                <button onclick="filterStoresByCat('أثاث ومنزل')" class="store-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2 rounded-xl shrink-0">معارض الأثاث المستعمل</button>
+                <button onclick="filterStoresByCat('هواتف وإلكترونيات')" class="store-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2 rounded-xl shrink-0">محلات الهواتف واللابتوب</button>
+                <button onclick="filterStoresByCat('سيارات ومركبات')" class="store-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2 rounded-xl shrink-0">معارض السيارات</button>
+                <button onclick="filterStoresByCat('أجهزة كهربائية')" class="store-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2 rounded-xl shrink-0">الأجهزة الكهربائية</button>
+                <button onclick="filterStoresByCat('معدات وأدوات')" class="store-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2 rounded-xl shrink-0">معدات وورش</button>
+            </div>
+
+            <!-- قائمة المحلات -->
+            <div id="allStoresGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                <!-- يتم تعبئتها عبر JS -->
+            </div>
+        </section>
+
+        <!-- 3. عرض الخريطة التفاعلية (MAP VIEW) -->
+        <section id="view-map" class="hidden fade-in space-y-3">
+            <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-map-location-dot text-teal-600"></i>
+                        الخريطة التفاعلية للإعلانات ومحلات المستعمل
+                    </h2>
+                    <p class="text-xs text-slate-500">انقر على أي دبوس لمعاينة السلعة أو زيارة صفحة المحل</p>
+                </div>
+                
+                <!-- مفتاح الخريطة -->
+                <div class="flex flex-wrap items-center gap-3 text-xs font-bold bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                    <span class="flex items-center gap-1.5">
+                        <span class="w-3.5 h-3.5 rounded-full bg-emerald-500 inline-block border-2 border-white shadow"></span> محلات المستعمل
+                    </span>
+                    <span class="flex items-center gap-1.5">
+                        <span class="w-3.5 h-3.5 rounded-full bg-amber-500 inline-block border-2 border-white shadow"></span> إعلان ممول
+                    </span>
+                    <span class="flex items-center gap-1.5">
+                        <span class="w-3.5 h-3.5 rounded-full bg-[#0f4c5c] inline-block border-2 border-white shadow"></span> إعلان فردي
+                    </span>
+                </div>
+            </div>
+
+            <!-- حاوية الخريطة -->
+            <div class="bg-white p-2 rounded-2xl shadow-sm border border-slate-200 relative">
+                <div id="interactive-map"></div>
+            </div>
+        </section>
+
+        <!-- 4. عرض الملف الشخصي وتقييماتي (PROFILE VIEW) -->
+        <section id="view-profile" class="hidden fade-in space-y-5">
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+                <div class="flex flex-col sm:flex-row items-center gap-4 border-b border-slate-100 pb-5">
+                    <div class="w-20 h-20 rounded-2xl bg-gradient-to-tr from-[#0f4c5c] to-teal-500 text-white flex items-center justify-center text-3xl font-extrabold shadow-md">
+                        م
+                    </div>
+                    <div class="text-center sm:text-right flex-1">
+                        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                            <h2 class="text-xl font-extrabold text-slate-800">محمد سالم (حسابي)</h2>
+                            <span class="bg-teal-100 text-teal-800 text-xs font-bold px-2.5 py-0.5 rounded-full">عضو موثق</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1"><i class="fa-solid fa-location-dot ml-1 text-teal-600"></i>مصراتة - ليبيا • عضو منذ 2024</p>
+                        
+                        <!-- مؤشرات التقييم المزدوجة لصاحب الحساب -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 max-w-xl">
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span class="text-slate-600">جودة المنتجات المعروضة</span>
+                                    <span class="text-teal-700 font-extrabold">4.9 / 5.0</span>
+                                </div>
+                                <div class="w-full bg-slate-200 rounded-full h-2">
+                                    <div class="bg-teal-600 h-2 rounded-full" style="width: 98%"></div>
+                                </div>
+                            </div>
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span class="text-slate-600">المصداقية والالتزام</span>
+                                    <span class="text-emerald-700 font-extrabold">5.0 / 5.0</span>
+                                </div>
+                                <div class="w-full bg-slate-200 rounded-full h-2">
+                                    <div class="bg-emerald-500 h-2 rounded-full" style="width: 100%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- إعلاناتي المنشورة -->
+                <div class="mt-5">
+                    <h3 class="text-base font-extrabold text-slate-800 mb-3">إعلاناتي النشطة</h3>
+                    <div id="myAdsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <!-- يتم تعبئتها -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==================== شريط التنقل السفلي للجوال (Mobile Bottom Nav) ==================== -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 px-2 py-1.5 shadow-[0_-4px_15px_rgba(0,0,0,0.05)]">
+        <div class="grid grid-cols-5 items-center text-center">
+            <button onclick="switchView('home')" id="nav-mob-home" class="nav-mob-btn flex flex-col items-center py-1 text-[#0f4c5c] font-extrabold">
+                <i class="fa-solid fa-house text-lg mb-0.5"></i>
+                <span class="text-[10px]">الرئيسية</span>
+            </button>
+            <button onclick="switchView('stores')" id="nav-mob-stores" class="nav-mob-btn flex flex-col items-center py-1 text-slate-500 font-semibold">
+                <i class="fa-solid fa-store text-lg mb-0.5"></i>
+                <span class="text-[10px]">المحلات</span>
+            </button>
+            <button onclick="openAddAdModal()" class="flex flex-col items-center -mt-5">
+                <div class="w-12 h-12 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-lg border-4 border-white text-xl">
+                    <i class="fa-solid fa-plus"></i>
+                </div>
+                <span class="text-[10px] font-extrabold text-slate-700 mt-0.5">أضف إعلان</span>
+            </button>
+            <button onclick="switchView('map')" id="nav-mob-map" class="nav-mob-btn flex flex-col items-center py-1 text-slate-500 font-semibold">
+                <i class="fa-solid fa-map-location-dot text-lg mb-0.5"></i>
+                <span class="text-[10px]">الخريطة</span>
+            </button>
+            <button onclick="switchView('profile')" id="nav-mob-profile" class="nav-mob-btn flex flex-col items-center py-1 text-slate-500 font-semibold">
+                <i class="fa-solid fa-user text-lg mb-0.5"></i>
+                <span class="text-[10px]">حسابي</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== نافذة تفاصيل الإعلان والتقييم المزدوج ==================== -->
+    <div id="adDetailModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-100 fade-in">
+            <div id="adDetailContent">
+                <!-- يتم حقن التفاصيل ديناميكياً -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== نافذة تفاصيل محل بيع المستعمل ==================== -->
+    <div id="storeDetailModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-100 fade-in">
+            <div id="storeDetailContent">
+                <!-- يتم حقن تفاصيل المحل ومنتجاته ديناميكياً -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== نافذة إضافة إعلان جديد ==================== -->
+    <div id="addAdModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl p-5 sm:p-6 fade-in">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+                <h3 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-circle-plus text-amber-500"></i> نشر إعلان مستعمل جديد
+                </h3>
+                <button onclick="closeModal('addAdModal')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="newAdForm" onsubmit="submitNewAd(event)" class="space-y-3.5">
+                <!-- صفة المعلن -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">صفة المُعلن</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="advertiserType" value="individual" checked onchange="toggleStoreSelect(false)" class="peer sr-only">
+                            <div class="p-2.5 text-center rounded-xl border border-slate-200 peer-checked:border-[#0f4c5c] peer-checked:bg-teal-50 peer-checked:text-[#0f4c5c] text-xs font-bold transition">
+                                <i class="fa-solid fa-user ml-1"></i> بائع فردي
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="advertiserType" value="store" onchange="toggleStoreSelect(true)" class="peer sr-only">
+                            <div class="p-2.5 text-center rounded-xl border border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 text-xs font-bold transition">
+                                <i class="fa-solid fa-store ml-1"></i> محل بيع مستعمل
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- اختيار المحل إذا كان المعلن محل -->
+                <div id="storeSelectWrapper" class="hidden">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">اختر المحل التابع له الإعلان</label>
+                    <select id="adStoreId" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm font-semibold">
+                        <!-- يتم تعبئتها بأسماء المحلات -->
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">عنوان الإعلان *</label>
+                    <input type="text" id="adTitle" required placeholder="مثال: آيفون 14 برو ماكس 256 جيجا نظيف جداً" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm focus:outline-none focus:border-teal-600">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">التصنيف *</label>
+                        <select id="adCategory" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm font-semibold">
+                            <option value="هواتف وإلكترونيات">هواتف وإلكترونيات</option>
+                            <option value="سيارات ومركبات">سيارات ومركبات</option>
+                            <option value="أثاث ومنزل">أثاث ومنزل</option>
+                            <option value="أجهزة كهربائية">أجهزة كهربائية</option>
+                            <option value="معدات وأدوات">معدات وأدوات</option>
+                            <option value="عقارات">عقارات</option>
+                            <option value="أخرى">أخرى</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">السعر (دينار ليبي) *</label>
+                        <input type="number" id="adPrice" required min="1" placeholder="مثال: 2400" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm focus:outline-none focus:border-teal-600">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">المدينة *</label>
+                        <select id="adCity" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm font-semibold">
+                            <option value="مصراتة">مصراتة</option>
+                            <option value="طرابلس">طرابلس</option>
+                            <option value="بنغازي">بنغازي</option>
+                            <option value="الزاوية">الزاوية</option>
+                            <option value="زليتن">زليتن</option>
+                            <option value="سبها">سبها</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">حالة السلعة</label>
+                        <select id="adCondition" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm font-semibold">
+                            <option value="مستعمل - كالجديد">مستعمل - كالجديد</option>
+                            <option value="مستعمل - نظيف جداً">مستعمل - نظيف جداً</option>
+                            <option value="مستعمل - جيد">مستعمل - جيد</option>
+                            <option value="يحتاج صيانة بسيطة">يحتاج صيانة بسيطة</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">وصف السلعة وتفاصيل المعاينة *</label>
+                    <textarea id="adDesc" rows="3" required placeholder="اكتب كافة التفاصيل بوضوح لزيادة مصداقية إعلانك..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm focus:outline-none focus:border-teal-600"></textarea>
+                </div>
+
+                <!-- خيار الإعلان الممول -->
+                <div class="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center font-bold">
+                            <i class="fa-solid fa-crown"></i>
+                        </div>
+                        <div>
+                            <h4 class="text-xs font-extrabold text-amber-900">ترقية كـ "إعلان ممول"</h4>
+                            <p class="text-[11px] text-amber-700">تثبيت في أعلى الصفحة الرئيسية وعلى الخريطة بشارة ذهبية</p>
+                        </div>
+                    </div>
+                    <input type="checkbox" id="adPromoted" class="w-5 h-5 accent-amber-500 rounded cursor-pointer">
+                </div>
+
+                <button type="submit" class="w-full bg-[#0f4c5c] hover:bg-[#0b3946] text-white font-extrabold py-3 rounded-xl shadow-md transition">
+                    نشر الإعلان الآن
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== نافذة تسجيل محل بيع مستعمل جديد ==================== -->
+    <div id="addStoreModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl p-5 sm:p-6 fade-in">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+                <h3 class="text-lg font-extrabold text-emerald-900 flex items-center gap-2">
+                    <i class="fa-solid fa-store text-emerald-600"></i> تسجيل محل بيع مستعمل جديد
+                </h3>
+                <button onclick="closeModal('addStoreModal')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="submitNewStore(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">اسم المحل أو المعرض *</label>
+                    <input type="text" id="storeName" required placeholder="مثال: معرض الأمانة للأثاث المستعمل" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">التخصص الرئيسي *</label>
+                        <select id="storeSpecialty" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm font-semibold">
+                            <option value="أثاث ومنزل">أثاث ومنزل</option>
+                            <option value="هواتف وإلكترونيات">هواتف وإلكترونيات</option>
+                            <option value="سيارات ومركبات">سيارات ومركبات</option>
+                            <option value="أجهزة كهربائية">أجهزة كهربائية</option>
+                            <option value="معدات وأدوات">معدات وأدوات</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">المدينة *</label>
+                        <select id="storeCity" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm font-semibold">
+                            <option value="مصراتة">مصراتة</option>
+                            <option value="طرابلس">طرابلس</option>
+                            <option value="بنغازي">بنغازي</option>
+                            <option value="الزاوية">الزاوية</option>
+                            <option value="زليتن">زليتن</option>
+                            <option value="سبها">سبها</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">العنوان / المنطقة *</label>
+                        <input type="text" id="storeAddress" required placeholder="مثال: شارع طرابلس - بالقرب من..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">رقم الهاتف / واتساب *</label>
+                        <input type="tel" id="storePhone" required placeholder="091XXXXXXX" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">نبذة عن المحل والضمانات المقدمة *</label>
+                    <textarea id="storeBio" rows="3" required placeholder="اذكر تخصص المحل، ساعات العمل، وهل يوجد فحص وضمان على المستعمل..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-sm"></textarea>
+                </div>
+
+                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl shadow-md transition">
+                    اعتماد وتسجيل المحل
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- رسالة تنبيه منبثقة (Toast Notification) بدلاً من alert -->
+    <div id="toastBox" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl text-sm font-bold flex items-center gap-2.5 transition-all">
+        <i class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+        <span id="toastMessage">تمت العملية بنجاح</span>
+    </div>
+
+    <!-- ==================== البرمجة والبيانات التفاعلية (JavaScript) ==================== -->
+    <script>
+        // 1. إحداثيات المدن الليبية للخريطة التفاعلية
+        const cityCoordinates = {
+            "مصراتة": [32.3754, 15.0925],
+            "طرابلس": [32.8872, 13.1913],
+            "بنغازي": [32.1194, 20.0868],
+            "الزاوية": [32.7571, 12.7276],
+            "زليتن": [32.4674, 14.5687],
+            "سبها": [27.0377, 14.4283]
+        };
+
+        // 2. التصنيفات الرئيسية
+        const categories = [
+            { id: 'all', name: 'الكل', icon: 'fa-border-all' },
+            { id: 'سيارات ومركبات', name: 'سيارات ومركبات', icon: 'fa-car' },
+            { id: 'هواتف وإلكترونيات', name: 'هواتف وإلكترونيات', icon: 'fa-mobile-screen-button' },
+            { id: 'أثاث ومنزل', name: 'أثاث ومنزل', icon: 'fa-couch' },
+            { id: 'أجهزة كهربائية', name: 'أجهزة كهربائية', icon: 'fa-tv' },
+            { id: 'معدات وأدوات', name: 'معدات وأدوات', icon: 'fa-screwdriver-wrench' },
+            { id: 'عقارات', name: 'عقارات', icon: 'fa-building' },
+            { id: 'أخرى', name: 'أخرى', icon: 'fa-box-open' }
+        ];
+
+        // 3. بيانات محلات بيع المستعمل (Stores Data)
+        let stores = [
+            {
+                id: 'store-1',
+                name: 'معرض النخبة للأثاث المستعمل',
+                specialty: 'أثاث ومنزل',
+                city: 'مصراتة',
+                address: 'شارع الدائري الثالث - بالقرب من جسر السكة',
+                phone: '091-2345678',
+                hours: '9:00 صباحاً - 9:30 مساءً',
+                verified: true,
+                qualityRating: 4.8,
+                credibilityRating: 4.9,
+                reviewsCount: 42,
+                lat: 32.3680,
+                lng: 15.0850,
+                bio: 'متخصصون في بيع وشراء الأثاث المنزلي والمكتبي المستعمل بحالة ممتازة (غرف نوم، صالونات، مطابخ) مع خدمة الفك والتركيب والتوصيل.',
+                icon: 'fa-couch',
+                reviews: [
+                    { user: 'أحمد العماري', quality: 5, credibility: 5, comment: 'أثاث نظيف جداً كأنه جديد، والتوصيل كان في الموعد بالضبط.', date: 'منذ يومين' },
+                    { user: 'سالم الزروق', quality: 4.5, credibility: 5, comment: 'تعامل راقي وصدق في ذكر أي عيب بسيط قبل الشراء.', date: 'منذ أسبوع' }
+                ]
+            },
+            {
+                id: 'store-2',
+                name: 'مركز التقنية للهواتف واللابتوب المستعمل',
+                specialty: 'هواتف وإلكترونيات',
+                city: 'طرابلس',
+                address: 'حي الأندلس - الشارع الرئيسي',
+                phone: '092-8765432',
+                hours: '10:00 صباحاً - 10:00 مساءً',
+                verified: true,
+                qualityRating: 4.9,
+                credibilityRating: 4.9,
+                reviewsCount: 87,
+                lat: 32.8780,
+                lng: 13.1550,
+                bio: 'بيع وشراء واستبدال هواتف آيفون وسامسونج وأجهزة اللابتوب المستعملة، مع فحص شامل بالكمبيوتر وضمان استرجاع لمدة 15 يوماً.',
+                icon: 'fa-mobile-screen',
+                reviews: [
+                    { user: 'طارق الورفلي', quality: 5, credibility: 5, comment: 'أخذت منهم آيفون 13 برو، البطارية أصلية والجهاز لم يُفتح كما ذكروا تماماً.', date: 'منذ 3 أيام' }
+                ]
+            },
+            {
+                id: 'store-3',
+                name: 'معرض الساحل للسيارات المستعملة',
+                specialty: 'سيارات ومركبات',
+                city: 'بنغازي',
+                address: 'طريق المطار - مقابل معارض السيارات',
+                phone: '091-5554433',
+                hours: '9:30 صباحاً - 8:00 مساءً',
+                verified: true,
+                qualityRating: 4.6,
+                credibilityRating: 4.8,
+                reviewsCount: 31,
+                lat: 32.1050,
+                lng: 20.1100,
+                bio: 'بيع وشراء السيارات المستعملة النظيفة والمفحوصة بالكامل (محرك، هيكل، صبغة) مع توفير تقرير فحص فني معتمد لكل سيارة.',
+                icon: 'fa-car-side',
+                reviews: [
+                    { user: 'محمود البرعصي', quality: 4.5, credibility: 5, comment: 'وضوح تام في أوراق السيارة وحالة المحرك، أنصح بالتعامل معهم.', date: 'منذ 5 أيام' }
+                ]
+            },
+            {
+                id: 'store-4',
+                name: 'مؤسسة المعمار للمعدات والورش المستعملة',
+                specialty: 'معدات وأدوات',
+                city: 'مصراتة',
+                address: 'المنطقة الصناعية - شارع الورش',
+                phone: '091-9988776',
+                hours: '8:00 صباحاً - 6:00 مساءً',
+                verified: true,
+                qualityRating: 4.7,
+                credibilityRating: 4.9,
+                reviewsCount: 19,
+                lat: 32.3520,
+                lng: 15.1150,
+                bio: 'توفير كافة المعدات الصناعية، المولدات الكهربائية، ومعدات البناء والنجارة المستعملة بحالة تشغيلية ممتازة بعد الصيانة.',
+                icon: 'fa-gears',
+                reviews: []
+            }
+        ];
+
+        // 4. بيانات الإعلانات (فردية + تابعة للمحلات + ممولة)
+        let ads = [
+            {
+                id: 101,
+                title: 'تويوتا كورولا 2018 نظيفة جداً خالية من الحوادث',
+                category: 'سيارات ومركبات',
+                price: 58000,
+                city: 'بنغازي',
+                condition: 'مستعمل - نظيف جداً',
+                promoted: true,
+                sellerType: 'store',
+                storeId: 'store-3',
+                sellerName: 'معرض الساحل للسيارات المستعملة',
+                phone: '091-5554433',
+                qualityRating: 4.8,
+                credibilityRating: 4.9,
+                date: 'منذ ساعتين',
+                lat: 32.1065,
+                lng: 20.1120,
+                image: 'https://images.unsplash.com/photo-1621007947382-bb3c3994e3fb?auto=format&fit=crop&w=600&q=80',
+                description: 'سيارة تويوتا كورولا موديل 2018، ماشية 115 ألف كم حقيقي، محرك وكمبيو بحالة الوكالة، تكييف ممتاز، مفحوصة بالكامل في المعرض.',
+                reviews: [
+                    { user: 'عمر الفيتوري', quality: 5, credibility: 5, comment: 'عاينت السيارة في المعرض وكانت مطابقة للوصف 100%.', date: 'أمس' }
+                ]
+            },
+            {
+                id: 102,
+                title: 'آيفون 14 برو ماكس 256 جيجا - بطارية 92%',
+                category: 'هواتف وإلكترونيات',
+                price: 3650,
+                city: 'طرابلس',
+                condition: 'مستعمل - كالجديد',
+                promoted: true,
+                sellerType: 'store',
+                storeId: 'store-2',
+                sellerName: 'مركز التقنية للهواتف واللابتوب المستعمل',
+                phone: '092-8765432',
+                qualityRating: 4.9,
+                credibilityRating: 5.0,
+                date: 'منذ 3 ساعات',
+                lat: 32.8795,
+                lng: 13.1570,
+                image: 'https://images.unsplash.com/photo-1678685888221-cda773a3dcdb?auto=format&fit=crop&w=600&q=80',
+                description: 'آيفون 14 برو ماكس اللون البنفسجي الغامق، سعة 256 جيجا، غير مفتوح نهائياً مع العلبة الأصلية وضمان المحل 15 يوم.',
+                reviews: [
+                    { user: 'أسامة بن علي', quality: 5, credibility: 5, comment: 'جهاز نظيف جداً وتعامل راقي من إدارة المحل.', date: 'منذ يومين' }
+                ]
+            },
+            {
+                id: 103,
+                title: 'صالون تركي فاخر 7 مقاعد مع طاولة وسط',
+                category: 'أثاث ومنزل',
+                price: 2800,
+                city: 'مصراتة',
+                condition: 'مستعمل - كالجديد',
+                promoted: true,
+                sellerType: 'store',
+                storeId: 'store-1',
+                sellerName: 'معرض النخبة للأثاث المستعمل',
+                phone: '091-2345678',
+                qualityRating: 4.8,
+                credibilityRating: 4.9,
+                date: 'منذ 5 ساعات',
+                lat: 32.3690,
+                lng: 15.0865,
+                image: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=600&q=80',
+                description: 'صالون تركي استعمال خفيف جداً، قماش مخملي سهل التنظيف، خشب زان متين، متوفر المعاينة في معرض النخبة بمصراتة.',
+                reviews: []
+            },
+            {
+                id: 104,
+                title: 'لابتوب Dell XPS 15 الجيل الحادي عشر للمصممين',
+                category: 'هواتف وإلكترونيات',
+                price: 3100,
+                city: 'مصراتة',
+                condition: 'مستعمل - نظيف جداً',
+                promoted: false,
+                sellerType: 'individual',
+                storeId: null,
+                sellerName: 'عبدالرحمن الترهوني',
+                phone: '091-4433221',
+                qualityRating: 4.7,
+                credibilityRating: 4.9,
+                date: 'منذ 6 ساعات',
+                lat: 32.3820,
+                lng: 15.0980,
+                image: 'https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=600&q=80',
+                description: 'معالج Core i7، رام 16 جيجا، هارد 512 SSD، شاشة 4K لمس، البطارية تصمد 5 ساعات، سبب البيع التحديث.',
+                reviews: [
+                    { user: 'محمد سالم', quality: 5, credibility: 5, comment: 'شخص صادق ومحترم، الجهاز كما في الصور تماماً.', date: 'منذ 4 أيام' }
+                ]
+            },
+            {
+                id: 105,
+                title: 'مولد كهربائي كاتم صوت 15 KVA بحالة ممتازة',
+                category: 'معدات وأدوات',
+                price: 9500,
+                city: 'مصراتة',
+                condition: 'مستعمل - جيد',
+                promoted: false,
+                sellerType: 'store',
+                storeId: 'store-4',
+                sellerName: 'مؤسسة المعمار للمعدات والورش المستعملة',
+                phone: '091-9988776',
+                qualityRating: 4.7,
+                credibilityRating: 4.9,
+                date: 'منذ يوم',
+                lat: 32.3535,
+                lng: 15.1160,
+                image: 'https://images.unsplash.com/photo-1581092160562-40aa08e78837?auto=format&fit=crop&w=600&q=80',
+                description: 'مولد ديزل كاتم صوت مجدد ومفحوص تحت الحمل الكامل في ورشتنا، جاهز للعمل الفوري للمنازل أو المحلات.',
+                reviews: []
+            },
+            {
+                id: 106,
+                title: 'غسالة ملابس سامسونج أوتوماتيك 8 كيلو',
+                category: 'أجهزة كهربائية',
+                price: 1150,
+                city: 'الزاوية',
+                condition: 'مستعمل - نظيف جداً',
+                promoted: false,
+                sellerType: 'individual',
+                storeId: null,
+                sellerName: 'خالد الشريف',
+                phone: '092-3322110',
+                qualityRating: 4.5,
+                credibilityRating: 4.8,
+                date: 'منذ يوم',
+                lat: 32.7610,
+                lng: 12.7310,
+                image: 'https://images.unsplash.com/photo-1626806787461-102c1bfaaea1?auto=format&fit=crop&w=600&q=80',
+                description: 'غسالة سامسونج ديجيتال انفرتر، موفرة للطاقة، تعمل بهدوء تام وبدون أي مشاكل.',
+                reviews: []
+            },
+            {
+                id: 107,
+                title: 'غرفة نوم كاملة خشب زان (سرير + دولاب + تسريحة)',
+                category: 'أثاث ومنزل',
+                price: 3400,
+                city: 'مصراتة',
+                condition: 'مستعمل - كالجديد',
+                promoted: false,
+                sellerType: 'store',
+                storeId: 'store-1',
+                sellerName: 'معرض النخبة للأثاث المستعمل',
+                phone: '091-2345678',
+                qualityRating: 4.9,
+                credibilityRating: 4.9,
+                date: 'منذ يومين',
+                lat: 32.3670,
+                lng: 15.0840,
+                image: 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=600&q=80',
+                description: 'غرفة نوم كاملة بحالة ممتازة، خشب ثقيل ومفصلات أصلية، متاحة للمعاينة الفورية في المعرض.',
+                reviews: []
+            }
+        ];
+
+        // متغيرات الحالة
+        let selectedCategory = 'all';
+        let selectedStoreCategory = 'all';
+        let leafletMap = null;
+        let mapMarkersLayer = null;
+
+        // ==================== التهيئة عند تحميل الصفحة ====================
+        window.onload = function() {
+            renderCategories();
+            renderFeaturedStores();
+            applyFilters();
+            renderAllStores();
+            populateStoreDropdown();
+            renderMyAds();
+        };
+
+        // ==================== التنقل بين الصفحات ====================
+        function switchView(viewName) {
+            const views = ['home', 'stores', 'map', 'profile'];
+            views.forEach(v => {
+                document.getElementById(`view-${v}`).classList.add('hidden');
+            });
+            document.getElementById(`view-${viewName}`).classList.remove('hidden');
+
+            // تحديث أزرار التنقل في الديسكتوب
+            document.querySelectorAll('.nav-desk-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'text-[#0f4c5c]');
+                btn.classList.add('text-white/90');
+            });
+            const activeDesk = document.getElementById(`nav-desk-${viewName}`);
+            if (activeDesk) {
+                activeDesk.classList.add('bg-white', 'text-[#0f4c5c]');
+                activeDesk.classList.remove('text-white/90');
+            }
+
+            // تحديث أزرار التنقل في الموبايل
+            document.querySelectorAll('.nav-mob-btn').forEach(btn => {
+                btn.classList.remove('text-[#0f4c5c]', 'font-extrabold');
+                btn.classList.add('text-slate-500', 'font-semibold');
+            });
+            const activeMob = document.getElementById(`nav-mob-${viewName}`);
+            if (activeMob) {
+                activeMob.classList.add('text-[#0f4c5c]', 'font-extrabold');
+                activeMob.classList.remove('text-slate-500', 'font-semibold');
+            }
+
+            // تهيئة الخريطة عند فتحها لأول مرة
+            if (viewName === 'map') {
+                setTimeout(() => {
+                    initOrUpdateMap();
+                }, 150);
+            }
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // ==================== رسم التصنيفات ====================
+        function renderCategories() {
+            const container = document.getElementById('categoriesContainer');
+            container.innerHTML = categories.map(cat => {
+                const isActive = selectedCategory === cat.id;
+                return `
+                    <button onclick="selectCategory('${cat.id}')" 
+                            class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shrink-0 transition border ${
+                                isActive 
+                                ? 'bg-[#0f4c5c] text-white border-[#0f4c5c] shadow-sm' 
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-teal-50 hover:border-teal-300'
+                            }">
+                        <i class="fa-solid ${cat.icon} ${isActive ? 'text-amber-300' : 'text-teal-600'}"></i>
+                        <span>${cat.name}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectCategory(catId) {
+            selectedCategory = catId;
+            renderCategories();
+            applyFilters();
+        }
+
+        function resetFilters() {
+            selectedCategory = 'all';
+            document.getElementById('searchInput').value = '';
+            document.getElementById('cityFilter').value = 'all';
+            document.getElementById('sellerTypeFilter').value = 'all';
+            document.getElementById('sortOrder').value = 'newest';
+            renderCategories();
+            applyFilters();
+        }
+
+        // ==================== تصفية وعرض الإعلانات ====================
+        function applyFilters() {
+            const query = document.getElementById('searchInput').value.trim().toLowerCase();
+            const city = document.getElementById('cityFilter').value;
+            const sellerType = document.getElementById('sellerTypeFilter').value;
+            const sortOrder = document.getElementById('sortOrder').value;
+
+            let filtered = ads.filter(ad => {
+                const matchCat = selectedCategory === 'all' || ad.category === selectedCategory;
+                const matchCity = city === 'all' || ad.city === city;
+                const matchSeller = sellerType === 'all' || ad.sellerType === sellerType;
+                const matchQuery = !query || 
+                    ad.title.toLowerCase().includes(query) || 
+                    ad.description.toLowerCase().includes(query) ||
+                    ad.sellerName.toLowerCase().includes(query);
+                return matchCat && matchCity && matchSeller && matchQuery;
+            });
+
+            // الترتيب
+            if (sortOrder === 'price-asc') {
+                filtered.sort((a, b) => a.price - b.price);
+            } else if (sortOrder === 'price-desc') {
+                filtered.sort((a, b) => b.price - a.price);
+            } else if (sortOrder === 'rating') {
+                filtered.sort((a, b) => ((b.qualityRating + b.credibilityRating)/2) - ((a.qualityRating + a.credibilityRating)/2));
+            } else {
+                filtered.sort((a, b) => b.id - a.id);
+            }
+
+            const promoted = filtered.filter(a => a.promoted);
+            const regular = filtered.filter(a => !a.promoted);
+
+            // عرض الإعلانات الممولة
+            const promotedSection = document.getElementById('promotedSection');
+            const promotedGrid = document.getElementById('promotedAdsGrid');
+            if (promoted.length > 0) {
+                promotedSection.classList.remove('hidden');
+                promotedGrid.innerHTML = promoted.map(ad => createAdCardHTML(ad, true)).join('');
+            } else {
+                promotedSection.classList.add('hidden');
+            }
+
+            // عرض الإعلانات العادية
+            const regularGrid = document.getElementById('regularAdsGrid');
+            const emptyState = document.getElementById('emptyState');
+            document.getElementById('adsCountBadge').textContent = filtered.length;
+
+            if (regular.length > 0) {
+                regularGrid.innerHTML = regular.map(ad => createAdCardHTML(ad, false)).join('');
+                emptyState.classList.add('hidden');
+            } else if (promoted.length === 0) {
+                regularGrid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+            } else {
+                regularGrid.innerHTML = '';
+                emptyState.classList.add('hidden');
+            }
+
+            // تحديث الخريطة إذا كانت مفتوحة
+            if (leafletMap) {
+                updateMapMarkers(filtered);
+            }
+        }
+
+        // بناء بطاقة الإعلان
+        function createAdCardHTML(ad, isPromoted) {
+            const avgRating = ((ad.qualityRating + ad.credibilityRating) / 2).toFixed(1);
+            const isStore = ad.sellerType === 'store';
+
+            return `
+                <div onclick="openAdDetail(${ad.id})" class="${isPromoted ? 'promoted-card' : 'bg-white border border-slate-100'} rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-all duration-200 cursor-pointer flex flex-col justify-between group">
+                    <div>
+                        <!-- صورة المنتج والشارات -->
+                        <div class="relative h-44 bg-slate-200 overflow-hidden">
+                            <img src="${ad.image}" alt="${ad.title}" onerror="this.src='https://placehold.co/600x400/0f4c5c/ffffff?text=صورة+المنتج'" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                            
+                            <!-- شارة إعلان ممول -->
+                            ${isPromoted ? `
+                                <span class="absolute top-2.5 right-2.5 bg-amber-400 text-slate-950 text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow flex items-center gap-1">
+                                    <i class="fa-solid fa-crown"></i> إعلان ممول
+                                </span>
+                            ` : ''}
+
+                            <!-- شارة محل أو فرد -->
+                            <span class="absolute top-2.5 left-2.5 ${isStore ? 'bg-emerald-600 text-white' : 'bg-slate-900/75 text-white'} backdrop-blur-sm text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1">
+                                <i class="fa-solid ${isStore ? 'fa-store' : 'fa-user'}"></i>
+                                ${isStore ? 'محل مستعمل' : 'فرد'}
+                            </span>
+
+                            <!-- المدينة -->
+                            <span class="absolute bottom-2 right-2 bg-black/65 text-white text-[11px] font-semibold px-2 py-0.5 rounded-md">
+                                <i class="fa-solid fa-location-dot text-amber-400 ml-1"></i>${ad.city}
+                            </span>
+                        </div>
+
+                        <!-- تفاصيل الإعلان -->
+                        <div class="p-3.5">
+                            <div class="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+                                <span class="bg-slate-100 text-slate-700 font-bold px-2 py-0.5 rounded">${ad.category}</span>
+                                <span>${ad.date}</span>
+                            </div>
+                            <h3 class="font-extrabold text-slate-800 text-sm sm:text-base line-clamp-1 group-hover:text-[#0f4c5c] transition">${ad.title}</h3>
+                            <p class="text-lg font-extrabold text-[#0f4c5c] mt-1">${ad.price.toLocaleString()} <span class="text-xs font-bold text-slate-500">د.ل</span></p>
+                        </div>
+                    </div>
+
+                    <!-- تذييل البطاقة: اسم البائع/المحل + تقييم المصداقية والجودة -->
+                    <div class="px-3.5 py-2.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-xs">
+                        <div class="flex items-center gap-1.5 truncate max-w-[65%]">
+                            <i class="fa-solid ${isStore ? 'fa-circle-check text-emerald-600' : 'fa-user-check text-teal-600'}"></i>
+                            <span class="font-bold text-slate-700 truncate">${ad.sellerName}</span>
+                        </div>
+                        <div class="flex items-center gap-1 bg-white px-2 py-0.5 rounded-lg border border-slate-200 shrink-0" title="تقييم الجودة والمصداقية">
+                            <i class="fa-solid fa-star text-amber-400 text-[11px]"></i>
+                            <span class="font-extrabold text-slate-800">${avgRating}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ==================== قسم محلات بيع المستعمل ====================
+        function renderFeaturedStores() {
+            const container = document.getElementById('featuredStoresRow');
+            container.innerHTML = stores.slice(0, 4).map(store => `
+                <div onclick="openStoreDetail('${store.id}')" class="bg-white/10 hover:bg-white/20 backdrop-blur-sm border border-white/15 rounded-xl p-3 cursor-pointer transition flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-emerald-400/20 border border-emerald-300/30 flex items-center justify-center text-emerald-200 text-lg shrink-0">
+                        <i class="fa-solid ${store.icon}"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1">
+                            <h4 class="font-extrabold text-xs sm:text-sm text-white truncate">${store.name}</h4>
+                            <i class="fa-solid fa-circle-check text-emerald-400 text-xs shrink-0" title="متجر موثق"></i>
+                        </div>
+                        <p class="text-[11px] text-emerald-100 truncate">${store.city} • ${store.specialty}</p>
+                        <div class="flex items-center gap-2 mt-1 text-[11px] text-amber-300 font-bold">
+                            <span><i class="fa-solid fa-star"></i> ${store.credibilityRating} مصداقية</span>
+                            <span class="text-white/60">•</span>
+                            <span class="text-white/90">${ads.filter(a => a.storeId === store.id).length} معروضات</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function filterStoresByCat(cat) {
+            selectedStoreCategory = cat;
+            document.querySelectorAll('.store-cat-btn').forEach(btn => {
+                btn.classList.remove('bg-[#0f4c5c]', 'text-white');
+                btn.classList.add('bg-white', 'text-slate-700');
+            });
+            event.target.classList.add('bg-[#0f4c5c]', 'text-white');
+            event.target.classList.remove('bg-white', 'text-slate-700');
+            renderAllStores();
+        }
+
+        function renderAllStores() {
+            const grid = document.getElementById('allStoresGrid');
+            const filteredStores = selectedStoreCategory === 'all' 
+                ? stores 
+                : stores.filter(s => s.specialty === selectedStoreCategory);
+
+            grid.innerHTML = filteredStores.map(store => {
+                const storeAdsCount = ads.filter(a => a.storeId === store.id).length;
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col justify-between">
+                        <div class="p-5">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center text-2xl shrink-0">
+                                        <i class="fa-solid ${store.icon}"></i>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center gap-1.5">
+                                            <h3 class="font-extrabold text-slate-800 text-base">${store.name}</h3>
+                                            <i class="fa-solid fa-circle-check text-emerald-500 text-sm" title="متجر مستعمل موثق"></i>
+                                        </div>
+                                        <span class="inline-block bg-teal-50 text-teal-800 text-xs font-bold px-2.5 py-0.5 rounded-md mt-1">${store.specialty}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <p class="text-xs text-slate-600 mt-3 line-clamp-2 leading-relaxed">${store.bio}</p>
+
+                            <div class="mt-3 space-y-1.5 text-xs text-slate-500">
+                                <div><i class="fa-solid fa-location-dot text-teal-600 w-4"></i> ${store.city} - ${store.address}</div>
+                                <div><i class="fa-solid fa-clock text-teal-600 w-4"></i> ${store.hours}</div>
+                            </div>
+
+                            <!-- تقييم المحل المزدوج -->
+                            <div class="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-slate-100">
+                                <div class="bg-slate-50 p-2 rounded-xl text-center">
+                                    <span class="block text-[10px] text-slate-500 font-bold">جودة البضاعة</span>
+                                    <span class="text-sm font-extrabold text-teal-700"><i class="fa-solid fa-star text-amber-400 text-xs"></i> ${store.qualityRating}/5</span>
+                                </div>
+                                <div class="bg-slate-50 p-2 rounded-xl text-center">
+                                    <span class="block text-[10px] text-slate-500 font-bold">المصداقية والالتزام</span>
+                                    <span class="text-sm font-extrabold text-emerald-700"><i class="fa-solid fa-shield-halved text-emerald-500 text-xs"></i> ${store.credibilityRating}/5</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-50 px-5 py-3 border-t border-slate-100 flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-slate-700">${storeAdsCount} منتجات معروضة</span>
+                            <button onclick="openStoreDetail('${store.id}')" class="bg-[#0f4c5c] hover:bg-[#0b3946] text-white text-xs font-bold px-4 py-2 rounded-xl transition">
+                                زيارة المحل <i class="fa-solid fa-arrow-left mr-1"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ==================== فتح تفاصيل المحل ومنتجاته ====================
+        function openStoreDetail(storeId) {
+            const store = stores.find(s => s.id === storeId);
+            if (!store) return;
+
+            const storeAds = ads.filter(a => a.storeId === storeId);
+            const modal = document.getElementById('storeDetailModal');
+            const content = document.getElementById('storeDetailContent');
+
+            content.innerHTML = `
+                <!-- رأس صفحة المحل -->
+                <div class="bg-gradient-to-l from-[#0f4c5c] to-emerald-800 text-white p-6 relative">
+                    <button onclick="closeModal('storeDetailModal')" class="absolute top-4 left-4 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+
+                    <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                        <div class="w-16 h-16 rounded-2xl bg-white text-emerald-800 flex items-center justify-center text-3xl shadow-md shrink-0">
+                            <i class="fa-solid ${store.icon}"></i>
+                        </div>
+                        <div class="flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="text-xl sm:text-2xl font-extrabold">${store.name}</h2>
+                                <span class="bg-emerald-400 text-slate-950 text-xs font-extrabold px-2.5 py-0.5 rounded-full">
+                                    <i class="fa-solid fa-circle-check"></i> محل موثق
+                                </span>
+                            </div>
+                            <p class="text-xs sm:text-sm text-emerald-100 mt-1">${store.city} - ${store.address}</p>
+                            <div class="flex flex-wrap items-center gap-3 mt-3">
+                                <a href="tel:${store.phone}" class="bg-white text-[#0f4c5c] text-xs font-extrabold px-3.5 py-2 rounded-xl inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-phone"></i> ${store.phone}
+                                </a>
+                                <span class="text-xs bg-black/20 px-3 py-2 rounded-xl"><i class="fa-solid fa-clock ml-1"></i>${store.hours}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-6 space-y-6">
+                    <!-- نبذة وتقييم المحل -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="md:col-span-2 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                            <h4 class="text-sm font-extrabold text-slate-800 mb-1.5">عن المحل والضمانات</h4>
+                            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">${store.bio}</p>
+                        </div>
+                        <div class="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200 space-y-2.5">
+                            <h4 class="text-xs font-extrabold text-emerald-900">تقييم الزبائن للمحل (${store.reviewsCount} تقييم)</h4>
+                            <div>
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span>جودة البضاعة المستعملة</span>
+                                    <span class="text-teal-800">${store.qualityRating} / 5</span>
+                                </div>
+                                <div class="w-full bg-emerald-200/60 h-2 rounded-full">
+                                    <div class="bg-teal-600 h-2 rounded-full" style="width: ${(store.qualityRating/5)*100}%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span>المصداقية والالتزام</span>
+                                    <span class="text-emerald-800">${store.credibilityRating} / 5</span>
+                                </div>
+                                <div class="w-full bg-emerald-200/60 h-2 rounded-full">
+                                    <div class="bg-emerald-600 h-2 rounded-full" style="width: ${(store.credibilityRating/5)*100}%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- منتجات المحل المعروضة حالياً -->
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-800 mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-tags text-teal-600"></i>
+                            المنتجات المعروضة داخل هذا المحل (${storeAds.length})
+                        </h3>
+                        ${storeAds.length > 0 ? `
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                                ${storeAds.map(ad => `
+                                    <div onclick="closeModal('storeDetailModal'); openAdDetail(${ad.id})" class="border border-slate-200 rounded-2xl overflow-hidden cursor-pointer hover:border-teal-500 transition bg-white">
+                                        <img src="${ad.image}" class="w-full h-32 object-cover" onerror="this.src='https://placehold.co/400x250/0f4c5c/ffffff?text=منتج+المحل'">
+                                        <div class="p-3">
+                                            <h4 class="font-bold text-xs text-slate-800 line-clamp-1">${ad.title}</h4>
+                                            <p class="text-sm font-extrabold text-[#0f4c5c] mt-1">${ad.price.toLocaleString()} د.ل</p>
+                                            <span class="inline-block text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded mt-1">${ad.condition}</span>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : `<p class="text-xs text-slate-500 bg-slate-50 p-4 rounded-xl text-center">لا توجد منتجات مضافة حالياً لهذا المحل.</p>`}
+                    </div>
+                </div>
+            `;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        // ==================== فتح تفاصيل الإعلان + نظام التقييم المزدوج ====================
+        function openAdDetail(adId) {
+            const ad = ads.find(a => a.id === adId);
+            if (!ad) return;
+
+            const isStore = ad.sellerType === 'store';
+            const modal = document.getElementById('adDetailModal');
+            const content = document.getElementById('adDetailContent');
+
+            content.innerHTML = `
+                <div class="relative">
+                    <img src="${ad.image}" alt="${ad.title}" onerror="this.src='https://placehold.co/800x400/0f4c5c/ffffff?text=تفاصيل+الإعلان'" class="w-full h-64 sm:h-80 object-cover">
+                    <button onclick="closeModal('adDetailModal')" class="absolute top-4 left-4 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                    ${ad.promoted ? `
+                        <span class="absolute top-4 right-4 bg-amber-400 text-slate-950 text-xs font-extrabold px-3 py-1.5 rounded-xl shadow">
+                            <i class="fa-solid fa-crown ml-1"></i> إعلان ممول
+                        </span>
+                    ` : ''}
+                </div>
+
+                <div class="p-5 sm:p-6 space-y-5">
+                    <!-- العنوان والسعر -->
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                        <div>
+                            <div class="flex items-center gap-2 text-xs text-slate-500 mb-1">
+                                <span class="bg-teal-50 text-teal-800 font-bold px-2.5 py-0.5 rounded-md">${ad.category}</span>
+                                <span>•</span>
+                                <span>${ad.condition}</span>
+                                <span>•</span>
+                                <span><i class="fa-solid fa-location-dot text-teal-600"></i> ${ad.city}</span>
+                            </div>
+                            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800">${ad.title}</h2>
+                        </div>
+                        <div class="text-2xl font-extrabold text-[#0f4c5c] shrink-0">
+                            ${ad.price.toLocaleString()} <span class="text-sm font-bold text-slate-500">د.ل</span>
+                        </div>
+                    </div>
+
+                    <!-- الوصف -->
+                    <div>
+                        <h4 class="text-sm font-extrabold text-slate-800 mb-1.5">تفاصيل ومواصفات السلعة</h4>
+                        <p class="text-sm text-slate-600 leading-relaxed bg-slate-50 p-4 rounded-2xl border border-slate-100">${ad.description}</p>
+                    </div>
+
+                    <!-- بطاقة البائع / المحل ونظام التقييم المزدوج (الجودة + المصداقية) -->
+                    <div class="bg-gradient-to-br from-slate-50 to-teal-50/40 border border-slate-200 rounded-2xl p-4 sm:p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-12 h-12 rounded-2xl ${isStore ? 'bg-emerald-600' : 'bg-[#0f4c5c]'} text-white flex items-center justify-center text-xl font-bold">
+                                    <i class="fa-solid ${isStore ? 'fa-store' : 'fa-user'}"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-1.5">
+                                        <h4 class="font-extrabold text-slate-800 text-base">${ad.sellerName}</h4>
+                                        ${isStore ? `<span class="bg-emerald-100 text-emerald-800 text-[11px] font-extrabold px-2 py-0.5 rounded-full">محل موثق</span>` : ''}
+                                    </div>
+                                    <p class="text-xs text-slate-500 mt-0.5">نُشر ${ad.date} • ${ad.city}</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-2">
+                                ${isStore ? `
+                                    <button onclick="closeModal('adDetailModal'); openStoreDetail('${ad.storeId}')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
+                                        <i class="fa-solid fa-store ml-1"></i> دخول المحل
+                                    </button>
+                                ` : ''}
+                                <a href="tel:${ad.phone}" class="bg-[#0f4c5c] hover:bg-[#0b3946] text-white text-xs font-bold px-4 py-2.5 rounded-xl transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-phone"></i> ${ad.phone}
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- مؤشرات التقييم المزدوجة (المنتج والمصداقية) -->
+                        <div class="mt-4">
+                            <h5 class="text-xs font-extrabold text-slate-700 mb-3 flex items-center gap-1.5">
+                                <i class="fa-solid fa-award text-amber-500 text-sm"></i>
+                                تقييم المشترين السابقين للبائع (المنتج والمصداقية):
+                            </h5>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <!-- تقييم 1: جودة المنتج ومطابقته للوصف -->
+                                <div class="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-xs">
+                                    <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                                        <span class="text-slate-700"><i class="fa-solid fa-box-open text-teal-600 ml-1"></i>جودة المنتج ومطابقته للوصف</span>
+                                        <span class="text-teal-700 font-extrabold" id="detailQualityScore">${ad.qualityRating} / 5</span>
+                                    </div>
+                                    <div class="w-full bg-slate-100 rounded-full h-2.5">
+                                        <div id="detailQualityBar" class="bg-teal-600 h-2.5 rounded-full transition-all duration-300" style="width: ${(ad.qualityRating/5)*100}%"></div>
+                                    </div>
+                                </div>
+
+                                <!-- تقييم 2: المصداقية والالتزام في التعامل -->
+                                <div class="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-xs">
+                                    <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                                        <span class="text-slate-700"><i class="fa-solid fa-handshake-angle text-emerald-600 ml-1"></i>المصداقية والالتزام في التعامل</span>
+                                        <span class="text-emerald-700 font-extrabold" id="detailCredScore">${ad.credibilityRating} / 5</span>
+                                    </div>
+                                    <div class="w-full bg-slate-100 rounded-full h-2.5">
+                                        <div id="detailCredBar" class="bg-emerald-500 h-2.5 rounded-full transition-all duration-300" style="width: ${(ad.credibilityRating/5)*100}%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- قائمة التعليقات والتقييمات السابقة -->
+                        <div class="mt-4 space-y-2" id="adReviewsList">
+                            ${ad.reviews.map(rev => `
+                                <div class="bg-white p-3 rounded-xl border border-slate-100 text-xs">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="font-extrabold text-slate-800">${rev.user}</span>
+                                        <div class="flex items-center gap-2 text-[11px]">
+                                            <span class="text-teal-700 font-bold">المنتج: ${rev.quality}★</span>
+                                            <span class="text-emerald-700 font-bold">المصداقية: ${rev.credibility}★</span>
+                                        </div>
+                                    </div>
+                                    <p class="text-slate-600">${rev.comment}</p>
+                                </div>
+                            `).join('')}
+                        </div>
+
+                        <!-- نموذج إضافة تقييم جديد للبائع -->
+                        <form onsubmit="submitAdReview(event, ${ad.id})" class="mt-4 pt-4 border-t border-slate-200/80 space-y-2.5">
+                            <h6 class="text-xs font-extrabold text-slate-800">أضف تقييمك لتجربة التعامل مع هذا البائع:</h6>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div class="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                                    <span class="font-bold text-slate-600">تقييم المنتج:</span>
+                                    <select id="revQuality" class="font-extrabold text-teal-700 focus:outline-none">
+                                        <option value="5">5 - ممتاز ومطابق</option>
+                                        <option value="4">4 - جيد جداً</option>
+                                        <option value="3">3 - مقبول</option>
+                                        <option value="2">2 - أقل من المتوقع</option>
+                                        <option value="1">1 - غير مطابق</option>
+                                    </select>
+                                </div>
+                                <div class="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                                    <span class="font-bold text-slate-600">تقييم المصداقية:</span>
+                                    <select id="revCredibility" class="font-extrabold text-emerald-700 focus:outline-none">
+                                        <option value="5">5 - صادق وملتزم</option>
+                                        <option value="4">4 - متعاون</option>
+                                        <option value="3">3 - جيد</option>
+                                        <option value="2">2 - تأخر في الموعد</option>
+                                        <option value="1">1 - غير ملتزم</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="flex gap-2">
+                                <input type="text" id="revComment" required placeholder="اكتب رأيك بكل أمانة لمساعدة المشترين..." class="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-teal-600">
+                                <button type="submit" class="bg-[#0f4c5c] hover:bg-[#0b3946] text-white text-xs font-bold px-4 py-2 rounded-xl shrink-0">
+                                    إرسال التقييم
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            `;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        // إرسال تقييم جديد وتحديث المؤشرات فوراً
+        function submitAdReview(e, adId) {
+            e.preventDefault();
+            const ad = ads.find(a => a.id === adId);
+            if (!ad) return;
+
+            const qVal = parseFloat(document.getElementById('revQuality').value);
+            const cVal = parseFloat(document.getElementById('revCredibility').value);
+            const comment = document.getElementById('revComment').value.trim();
+
+            ad.reviews.unshift({
+                user: 'محمد سالم (أنت)',
+                quality: qVal,
+                credibility: cVal,
+                comment: comment,
+                date: 'الآن'
+            });
+
+            // إعادة حساب المتوسط
+            ad.qualityRating = parseFloat(((ad.qualityRating + qVal) / 2).toFixed(1));
+            ad.credibilityRating = parseFloat(((ad.credibilityRating + cVal) / 2).toFixed(1));
+
+            showToast('تم إضافة تقييمك للمنتج والمصداقية بنجاح!');
+            openAdDetail(adId);
+            applyFilters();
+        }
+
+        // ==================== الخريطة التفاعلية (Leaflet.js) ====================
+        function initOrUpdateMap() {
+            if (!leafletMap) {
+                // تمركز مبدئي على ليبيا (مصراتة وطرابلس)
+                leafletMap = L.map('interactive-map').setView([32.55, 14.20], 7);
+
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(leafletMap);
+
+                mapMarkersLayer = L.layerGroup().addTo(leafletMap);
+            } else {
+                leafletMap.invalidateSize();
+            }
+
+            updateMapMarkers(ads);
+        }
+
+        function updateMapMarkers(adsList) {
+            if (!mapMarkersLayer) return;
+            mapMarkersLayer.clearLayers();
+
+            // 1. إضافة دبابيس محلات بيع المستعمل (أخضر)
+            stores.forEach(store => {
+                const storeIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div style="background-color:#10b981; width:34px; height:34px; border-radius:50%; border:3px solid white; box-shadow:0 3px 8px rgba(0,0,0,0.3); display:flex; align-items:center; justify-content:center; color:white; font-size:14px;">
+                            <i class="fa-solid fa-store"></i>
+                           </div>`,
+                    iconSize: [34, 34],
+                    iconAnchor: [17, 17]
+                });
+
+                const marker = L.marker([store.lat, store.lng], { icon: storeIcon }).addTo(mapMarkersLayer);
+                marker.bindPopup(`
+                    <div style="min-width:190px; font-family:'Cairo',sans-serif;">
+                        <span style="background:#d1fae5; color:#065f46; font-size:10px; font-weight:800; padding:2px 6px; border-radius:6px;">محل مستعمل موثق</span>
+                        <h4 style="font-weight:800; font-size:13px; margin:4px 0 2px; color:#0f172a;">${store.name}</h4>
+                        <p style="font-size:11px; color:#64748b; margin:0 0 6px;">${store.city} • ${store.specialty}</p>
+                        <button onclick="openStoreDetail('${store.id}')" style="width:100%; background:#059669; color:white; border:none; padding:6px; border-radius:8px; font-weight:700; font-size:11px; cursor:pointer;">
+                            زيارة المحل ومعروضاته
+                        </button>
+                    </div>
+                `);
+            });
+
+            // 2. إضافة دبابيس الإعلانات (ذهبي للممول، بترولي للفردي)
+            adsList.forEach(ad => {
+                if (ad.sellerType === 'store') return; // معروض ضمن المحل أو نضيف إزاحة بسيطة
+                const bg = ad.promoted ? '#f59e0b' : '#0f4c5c';
+                const iconClass = ad.promoted ? 'fa-crown' : 'fa-tag';
+
+                const adIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div style="background-color:${bg}; width:30px; height:30px; border-radius:50%; border:2.5px solid white; box-shadow:0 3px 8px rgba(0,0,0,0.3); display:flex; align-items:center; justify-content:center; color:white; font-size:12px;">
+                            <i class="fa-solid ${iconClass}"></i>
+                           </div>`,
+                    iconSize: [30, 30],
+                    iconAnchor: [15, 15]
+                });
+
+                const marker = L.marker([ad.lat, ad.lng], { icon: adIcon }).addTo(mapMarkersLayer);
+                marker.bindPopup(`
+                    <div style="min-width:180px; font-family:'Cairo',sans-serif;">
+                        <h4 style="font-weight:800; font-size:12px; margin:0 0 3px; color:#0f172a;">${ad.title}</h4>
+                        <p style="font-weight:800; font-size:13px; color:#0f4c5c; margin:0 0 6px;">${ad.price.toLocaleString()} د.ل</p>
+                        <button onclick="openAdDetail(${ad.id})" style="width:100%; background:#0f4c5c; color:white; border:none; padding:5px; border-radius:8px; font-weight:700; font-size:11px; cursor:pointer;">
+                            معاينة الإعلان
+                        </button>
+                    </div>
+                `);
+            });
+        }
+
+        // ==================== النماذج المنبثقة وإضافة إعلان/محل ====================
+        function openAddAdModal(preselectPromoted = false) {
+            document.getElementById('adPromoted').checked = preselectPromoted;
+            document.getElementById('addAdModal').classList.remove('hidden');
+            document.getElementById('addAdModal').classList.add('flex');
+        }
+
+        function openAddStoreModal() {
+            document.getElementById('addStoreModal').classList.remove('hidden');
+            document.getElementById('addStoreModal').classList.add('flex');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add('hidden');
+            document.getElementById(modalId).classList.remove('flex');
+        }
+
+        function toggleStoreSelect(isStore) {
+            const wrapper = document.getElementById('storeSelectWrapper');
+            if (isStore) {
+                wrapper.classList.remove('hidden');
+            } else {
+                wrapper.classList.add('hidden');
+            }
+        }
+
+        function populateStoreDropdown() {
+            const select = document.getElementById('adStoreId');
+            select.innerHTML = stores.map(s => `<option value="${s.id}">${s.name} (${s.city})</option>`).join('');
+        }
+
+        // نشر إعلان جديد
+        function submitNewAd(e) {
+            e.preventDefault();
+            const advertiserType = document.querySelector('input[name="advertiserType"]:checked').value;
+            const storeId = advertiserType === 'store' ? document.getElementById('adStoreId').value : null;
+            const storeObj = storeId ? stores.find(s => s.id === storeId) : null;
+
+            const city = document.getElementById('adCity').value;
+            const baseCoords = cityCoordinates[city] || [32.3754, 15.0925];
+            // إزاحة بسيطة عشوائية حتى لا تتطابق الدبابيس على الخريطة
+            const lat = baseCoords[0] + (Math.random() - 0.5) * 0.03;
+            const lng = baseCoords[1] + (Math.random() - 0.5) * 0.03;
+
+            const newAd = {
+                id: Date.now(),
+                title: document.getElementById('adTitle').value.trim(),
+                category: document.getElementById('adCategory').value,
+                price: parseFloat(document.getElementById('adPrice').value),
+                city: city,
+                condition: document.getElementById('adCondition').value,
+                promoted: document.getElementById('adPromoted').checked,
+                sellerType: advertiserType,
+                storeId: storeId,
+                sellerName: storeObj ? storeObj.name : 'محمد سالم (أنت)',
+                phone: storeObj ? storeObj.phone : '091-0001122',
+                qualityRating: storeObj ? storeObj.qualityRating : 5.0,
+                credibilityRating: storeObj ? storeObj.credibilityRating : 5.0,
+                date: 'الآن',
+                lat: lat,
+                lng: lng,
+                image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
+                description: document.getElementById('adDesc').value.trim(),
+                reviews: []
+            };
+
+            ads.unshift(newAd);
+            closeModal('addAdModal');
+            document.getElementById('newAdForm').reset();
+            toggleStoreSelect(false);
+            
+            applyFilters();
+            renderFeaturedStores();
+            renderAllStores();
+            renderMyAds();
+            showToast(newAd.promoted ? 'تم نشر إعلانك وتثبيته في الإعلانات الممولة!' : 'تم نشر إعلانك بنجاح!');
+        }
+
+        // تسجيل محل مستعمل جديد
+        function submitNewStore(e) {
+            e.preventDefault();
+            const city = document.getElementById('storeCity').value;
+            const baseCoords = cityCoordinates[city] || [32.3754, 15.0925];
+
+            const newStore = {
+                id: 'store-' + Date.now(),
+                name: document.getElementById('storeName').value.trim(),
+                specialty: document.getElementById('storeSpecialty').value,
+                city: city,
+                address: document.getElementById('storeAddress').value.trim(),
+                phone: document.getElementById('storePhone').value.trim(),
+                hours: '9:00 صباحاً - 9:00 مساءً',
+                verified: true,
+                qualityRating: 5.0,
+                credibilityRating: 5.0,
+                reviewsCount: 1,
+                lat: baseCoords[0] + (Math.random() - 0.5) * 0.02,
+                lng: baseCoords[1] + (Math.random() - 0.5) * 0.02,
+                bio: document.getElementById('storeBio').value.trim(),
+                icon: 'fa-store',
+                reviews: []
+            };
+
+            stores.unshift(newStore);
+            closeModal('addStoreModal');
+            e.target.reset();
+
+            renderFeaturedStores();
+            renderAllStores();
+            populateStoreDropdown();
+            showToast('تم تسجيل واعتماد محلك في دليل محلات المستعمل!');
+            switchView('stores');
+        }
+
+        function renderMyAds() {
+            const myAds = ads.filter(a => a.sellerName.includes('محمد سالم') || a.id === 104);
+            document.getElementById('myAdsList').innerHTML = myAds.map(ad => createAdCardHTML(ad, ad.promoted)).join('');
+        }
+
+        // إشعار Toast
+        function showToast(msg) {
+            const box = document.getElementById('toastBox');
+            document.getElementById('toastMessage').textContent = msg;
+            box.classList.remove('hidden');
+            setTimeout(() => {
+                box.classList.add('hidden');
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
