@@ -1,0 +1,55 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for id in $(gh api "repos/${{ github.repository }}/actions/runs?head_sha=${{ github.sha }}&per_page=20" --jq '.workflow_runs[] | select(.path | test("build-apk[2345]")) | .id'); do gh api -X POST "repos/${{ github.repository }}/actions/runs/$id/cancel" || true; done
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0"
+      - run: |
+          for z in *.zip; do unzip -o "$z" >/dev/null; done
+          base64 -d patch.b64 | gunzip > patch.py
+          python3 patch.py
+          ls suq-almostaamal-github
+      - working-directory: suq-almostaamal-github
+        run: |
+          python3 build_web.py
+          chmod +x build_apk.sh
+          ./build_apk.sh
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes --cleanup-tag --repo ${{ github.repository }} || true
+          git push origin :refs/tags/latest || true
+          sleep 10
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create latest --draft --target ${{ github.sha }} --title "SuqAlMostaamal 2.0" --notes "Latest fixed build" --repo ${{ github.repository }}
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload latest suq-almostaamal-github/dist/SuqAlMostaamal-v2.apk suq-almostaamal-github/dist/index.html --repo ${{ github.repository }}
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RID=$(gh api "repos/${{ github.repository }}/releases/tags/latest" --jq .id)
+          gh api -X PATCH "repos/${{ github.repository }}/releases/$RID" -F draft=false -F make_latest=true
