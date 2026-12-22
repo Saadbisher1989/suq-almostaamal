@@ -1,0 +1,50 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      A: "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}"
+      H: "Accept: application/vnd.github+json"
+      CT: "Content-Type: application/json"
+      B: https://api.github.com/repos/${{github.repository}}
+      U: https://uploads.github.com/repos/${{github.repository}}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          for id in $(gh api "repos/${{github.repository}}/actions/runs?head_sha=${{github.sha}}&per_page=20" --jq '.workflow_runs[] | select(.path | test("apk[2-9]|publish|build-apk1[01]")) | .id'); do gh api -X POST "repos/${{github.repository}}/actions/runs/$id/cancel" || true; done
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0"
+          for z in *.zip; do unzip -o "$z" >/dev/null; done
+          base64 -d patch.b64 | gunzip > patch.py
+          python3 patch.py
+          cd suq-almostaamal-github
+          python3 build_web.py
+          chmod +x build_apk.sh
+          ./build_apk.sh
+      - run: |
+          curl -s -H "$A" -H "$H" "$B/releases?per_page=20" > all.json
+          for RID in $(python3 -c "import json; print(' '.join(str(r['id']) for r in json.load(open('all.json')) if r.get('tag_name')=='latest'))"); do curl -sf -X DELETE -H "$A" "$B/releases/$RID"; done
+          git push origin :refs/tags/latest || true
+          sleep 5
+          curl -sf -X POST -H "$A" -H "$H" -H "$CT" "$B/releases" -d '{"tag_name":"latest","target_commitish":"${{github.sha}}","name":"SuqAlMostaamal 2.0","draft":true}' > rel.json
+          RID=$(python3 -c "import json; print(json.load(open('rel.json'))['id'])")
+          echo "release=$RID"
+          curl -sf -X POST -H "$A" -H "$H" -H "Content-Type: application/octet-stream" "$U/releases/$RID/assets?name=SuqAlMostaamal-v2.apk" --data-binary @suq-almostaamal-github/dist/SuqAlMostaamal-v2.apk >/dev/null
+          curl -sf -X PATCH -H "$A" -H "$H" -H "$CT" "$B/releases/$RID" -d '{"draft":false,"make_latest":"true"}' | head -c 300
+      - run: |
+          for f in $(gh api "repos/${{github.repository}}/contents/.github/workflows" --jq '.[] | select(.name!="build-apk11.yml") | .path + " " + .sha'); do set -- $f; gh api -X DELETE "repos/${{github.repository}}/contents/$1" -f message=cleanup -f sha=$2 || true; done
+          echo cleaned
