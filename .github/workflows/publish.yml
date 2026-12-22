@@ -1,0 +1,16 @@
+name: Publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  pub:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RID=$(gh api "repos/${{ github.repository }}/releases?per_page=20" --jq '[.[] | select(.tag_name=="latest" and .draft==true)][0].id')
+          if [ -n "$RID" ] && [ "$RID" != "null" ]; then gh api -X PATCH "repos/${{ github.repository }}/releases/$RID" -F draft=false -F make_latest=true; else echo "no draft to publish"; fi
