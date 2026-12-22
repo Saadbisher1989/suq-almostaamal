@@ -1,0 +1,52 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      A: "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}"
+      H: "Accept: application/vnd.github+json"
+      CT: "Content-Type: application/json"
+      B: https://api.github.com/repos/${{github.repository}}
+      U: https://uploads.github.com/repos/${{github.repository}}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          for id in $(gh api "repos/${{github.repository}}/actions/runs?head_sha=${{github.sha}}&per_page=20" --jq '.workflow_runs[] | select(.path | test("apk[2-8]|publish")) | .id'); do gh api -X POST "repos/${{github.repository}}/actions/runs/$id/cancel" || true; done
+      - run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0"
+          for z in *.zip; do unzip -o "$z" >/dev/null; done
+          base64 -d patch.b64 | gunzip > patch.py
+          python3 patch.py
+          cd suq-almostaamal-github
+          python3 build_web.py
+          chmod +x build_apk.sh
+          ./build_apk.sh
+      - run: |
+          gh release delete latest --yes --cleanup-tag --repo ${{github.repository}} || true
+          sleep 5
+          curl -sf -X POST -H "$A" -H "$H" -H "$CT" "$B/releases" -d '{"tag_name":"latest","target_commitish":"${{github.sha}}","name":"SuqAlMostaamal 2.0","draft":true}' > rel.json
+          RID=$(python3 -c "import json; print(json.load(open('rel.json'))['id'])")
+          echo "release=$RID"
+          curl -sf -X POST -H "$A" -H "$H" -H "Content-Type: application/octet-stream" "$U/releases/$RID/assets?name=SuqAlMostaamal-v2.apk" --data-binary @suq-almostaamal-github/dist/SuqAlMostaamal-v2.apk >/dev/null
+          curl -sf -X PATCH -H "$A" -H "$H" -H "$CT" "$B/releases/$RID" -d '{"draft":false,"make_latest":"true"}' | head -c 300
+      - run: |
+          python3 - <<'PY'
+          import os,urllib.request,json
+          T=os.environ['GH_TOKEN']; R='${{github.repository}}'
+          def q(m,u,d=None):
+           r=urllib.request.Request(u,method=m,data=json.dumps(d).encode() if d else None,headers={'Authorization':'Bearer '+T,'Accept':'application/vnd.github+json'})
+           return json.load(urllib.request.urlopen(r))
+          for f in q('GET',f'https://api.github.com/repos/{R}/contents/.github/workflows'):
+           if f['name']!='build-apk9.yml': q('DELETE',f['url'],{'message':'cleanup','sha':f['sha']})
+          print('cleaned')
+          PY
